@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- ONE SIGN-IN (2026-12-23). UB staff sign in here for a second site as well; the page shares this folder's Firebase
+     session. How it works, and what it must never say or do: docs/context/cloud-access.md §3b (private repo). Opened
+     without its instructions it just opens Sextant. The script is allowed by its hash in the policy below: after ANY edit run  node __signin_driver.mjs --hash -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Qp7/7ThHSJQbRgY2Y0lyYestVofapjEh02Ij6aMGT2E=' https://www.gstatic.com/firebasejs/10.12.2/; style-src 'sha256-xofXReSXVUZaRMFEi8Ou2p2FF241CoffIY4PMiSQH5Y='; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="hand-over" content="1">
+<meta name="color-scheme" content="dark">
+<title>Sign in</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:#0d0c0a;color:#f1e9da;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}
+body:not(.on) main{visibility:hidden}
+main{display:flex;justify-content:center;padding:max(14vh,40px) 16px 40px}
+.card{width:100%;max-width:400px;background:#16140f;border:1px solid #272219;border-radius:16px;padding:28px 26px 24px}
+h1{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:28px;line-height:1.2;margin-bottom:8px}
+p{color:#b3a996;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+label{display:block;font-size:14px;font-weight:600;margin:16px 0 6px}
+.f{position:relative}
+input{width:100%;font:inherit;font-size:16px;padding:12px 13px;min-height:48px;color:#f1e9da;background:#0d0c0a;border:1px solid #5b5447;border-radius:10px}
+input[type=password],input.pw{padding-right:76px}
+input:focus{outline:2px solid #f3a73c;outline-offset:1px;border-color:#f3a73c}
+input[readonly]{color:#b3a996;border-color:#272219}
+.see{position:absolute;right:2px;top:2px;bottom:2px;min-width:68px;background:none;border:0;border-radius:8px;color:#b3a996;font:inherit;font-size:14px;cursor:pointer}
+.see:hover,.see:focus-visible{color:#f3a73c}
+.go,.alt{display:block;width:100%;min-height:48px;margin-top:18px;border-radius:10px;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.go{background:#f3a73c;color:#16140f;border:0}
+.go:disabled{opacity:.6;cursor:default}
+.alt{margin-top:10px;background:none;color:#f1e9da;border:1px solid #5b5447}
+button:focus-visible{outline:2px solid #f3a73c;outline-offset:2px}
+#m{color:#f3a73c;font-size:15px;min-height:1.5em;margin-top:14px}
+#note{margin:14px 0 4px;padding:10px 12px;border-left:3px solid #f3a73c;background:#1c1913}
+.hint{font-size:14px;margin-top:6px}
+.foot{font-size:14px;margin-top:16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main><div class="card">
+  <h1 id="h">Sign in</h1>
+  <p id="lead" role="status">One moment.</p>
+  <form id="f" novalidate hidden>
+    <p id="note" hidden></p>
+    <label for="em">E-mail address</label>
+    <input id="em" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="200">
+    <label for="pw" id="pwl">Password</label>
+    <div class="f"><input id="pw" class="pw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200"><button type="button" class="see" data-for="pw" aria-pressed="false">Show</button></div>
+    <div id="new" hidden>
+      <label for="n1">New password</label>
+      <div class="f"><input id="n1" class="pw" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" aria-describedby="rule"><button type="button" class="see" data-for="n1" aria-pressed="false">Show</button></div>
+      <p class="hint" id="rule">At least 12 characters. A few unrelated words work well.</p>
+      <label for="n2">New password again</label>
+      <div class="f"><input id="n2" class="pw" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200"><button type="button" class="see" data-for="n2" aria-pressed="false">Show</button></div>
+    </div>
+    <p id="m" role="alert"></p>
+    <button class="go" id="go" type="submit">Sign in</button>
+    <button class="alt" id="cancel" type="button" hidden>Cancel</button>
+    <p class="foot">Forgot your password? Write to Pavel.</p>
+  </form>
+  <div id="stop" hidden>
+    <button class="go" id="again" type="button">Try again</button>
+    <button class="alt" id="here" type="button">Sign in another way</button>
+  </div>
+</div></main>
+<script type="module">
+/* The only site this page ever answers to, as the SHA-256 of its address: the address itself stays out of this public file. */
+const HOME="f45623c2fa2a29b1cd35fb68a20f1c0dc0485344fae8ec67b624e0ad7550f40a";
+const CFG={apiKey:"AIzaSyAsn3_NJM9Pdv__lloHfnGTd10XN75PI4I",authDomain:"auth.pkocourek.com",projectId:"pavels-quiz-app",appId:"1:270750613949:web:8ec4386791dfe62c8952d4"};   /* = index.html FIREBASE_CONFIG */
+const SDK="https://www.gstatic.com/firebasejs/10.12.2/",STAFF="ub.edu";
+const $=i=>document.getElementById(i),low=s=>String(s||"").trim().toLowerCase();
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+const staff=e=>/^[^\s@]+@[^\s@]+$/.test(low(e))&&low(e).split("@")[1]===STAFF;
+/* the same as index.html §0c pwTries: a first password works in any case, with or without its dashes */
+function tries(v){const raw=String(v||"").trim();if(!raw)return [];
+  const n=raw.toUpperCase().replace(/[\s\u2010-\u2015-]+/g,"").replace(/O/g,"0").replace(/[IL]/g,"1");
+  if(!/^[0-9A-HJKMNP-TV-Z]{12}$/.test(n))return [raw];
+  const c=n.slice(0,4)+"-"+n.slice(4,8)+"-"+n.slice(8);
+  return (c===raw||/^\S{4}[\s\u2010-\u2015-]+\S{4}[\s\u2010-\u2015-]+\S{4}$/.test(raw))?[c]:[c,raw];}
+const refused=e=>/invalid-credential|invalid-login-credentials|wrong-password|user-not-found|user-disabled|invalid-email/.test(String(e&&e.code));
+function why(e){const c=String(e&&e.code);
+  if(refused(e))return "That address and password do not match. Check both and try again.";
+  if(/too-many-requests/.test(c))return "Too many tries. Wait a few minutes, then try again.";
+  if(/network/.test(c))return "No connection. Check your internet and try again.";
+  return "That did not work. Please try again in a minute.";}
+/* a new password: what this form or Sextant's could later misread is refused too (a word list that looks like a first password) */
+function weak(p,em,old){const n=[...p].length;
+  if(n<12)return "Please use at least 12 characters.";
+  if(/^(.)\1*$/u.test(p)||/^(0?1234567890?)+\d*$|^(password|passw0rd|qwerty)/i.test(p))return "That password is too common. Please choose another one.";
+  if(low(p)===low(em)||low(p)===low(em).split("@")[0])return "Please do not use your address as the password.";
+  if(p===old||tries(p)[0]===tries(old)[0])return "The new password is the same as the current one.";
+  if(!tries(p).includes(p))return "Please add one more word or number.";
+  return "";}
+const wait=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Object.assign(new Error("slow"),{code:"network-slow"})),ms))]);
+
+(async()=>{
+  if(window.top!==window.self)return;                       /* never inside another page: stays blank and does nothing */
+  const Q=new URLSearchParams(location.hash.slice(1)),home=Q.get("r")||"",state=Q.get("s")||"",mode=Q.get("a")||"in";
+  let ok=false;
+  try{ok=new URL(home).origin===home&&/^[\w-]{10,60}$/.test(state)&&["in","other","again","pw","out"].includes(mode)
+    &&hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(home)))===HOME;}catch(_){}
+  if(!ok){location.replace("./");return;}
+  document.body.classList.add("on");
+  addEventListener("hashchange",()=>location.reload());
+  const lead=t=>{$("lead").textContent=t;};
+  const leave=path=>location.replace(home+path);            /* replace: "Back" skips this page */
+  const stop=t=>{$("f").hidden=true;$("stop").hidden=false;lead(t);};
+  $("again").onclick=()=>location.reload();
+  $("here").onclick=()=>leave("/signin?here");
+  $("cancel").onclick=()=>leave("/profile");
+  let A,auth,busy=false;
+  try{
+    const M=await wait(import(SDK+"firebase-app.js"),20000);A=await wait(import(SDK+"firebase-auth.js"),20000);
+    /* the stores getAuth() uses, in its order, so both pages see one session; no pop-up helper, so no foreign frame */
+    auth=A.initializeAuth(M.initializeApp(CFG),{persistence:[A.indexedDBLocalPersistence,A.browserLocalPersistence,A.browserSessionPersistence]});
+    await wait(new Promise(r=>{const un=A.onAuthStateChanged(auth,()=>{un();r();});}),20000);
+  }catch(_){stop("The sign-in service does not answer. Check your internet and try again.");return;}
+  const who=()=>auth.currentUser&&!auth.currentUser.isAnonymous?auth.currentUser:null;
+
+  if(mode==="out"){
+    if(who()&&staff(who().email))try{await A.signOut(auth);}catch(_){}
+    leave("/signin?out");return;}
+
+  async function handOver(changed){
+    lead("Signing you in.");$("f").hidden=true;
+    const t=await wait(auth.currentUser.getIdToken(!changed),20000);   /* asked anew: minutes old at most when it arrives, and refused here if the account was closed */
+    const q=new URLSearchParams({t,s:state});if(changed)q.set("c","1");
+    leave("/signin/back#"+q);}
+
+  function form(){
+    const u=who(),pwm=mode==="pw";
+    $("h").textContent=document.title=pwm?"Change your password":"Sign in";
+    lead(pwm?"The new password works everywhere you use this one.":"With your UB address and the password from Pavel's e-mail, or the one you chose since.");
+    $("new").hidden=$("cancel").hidden=!pwm;
+    $("pwl").textContent=pwm?"Current password":"Password";
+    $("go").textContent=pwm?"Change password":"Sign in";
+    const n=mode==="again"?"Please type your password once more."
+      :(u&&(mode==="other"||!staff(u.email)))?"You are signed in as "+(u.email||"another account")+". Sign in below to change to your UB address.":"";
+    $("note").textContent=n;$("note").hidden=!n;
+    if(u&&staff(u.email)&&mode!=="other"){$("em").value=u.email;$("em").readOnly=pwm;}
+    $("f").hidden=false;
+    try{($("em").value?$("pw"):$("em")).focus({preventScroll:true});}catch(_){}}
+
+  document.querySelectorAll(".see").forEach(b=>{b.onclick=()=>{const i=$(b.dataset.for),on=i.type==="password",v=i.value;
+    i.type=on?"text":"password";if(v){i.value="";i.value=v;}b.textContent=on?"Hide":"Show";b.setAttribute("aria-pressed",String(on));i.focus();};});
+  const hide=()=>document.querySelectorAll(".see").forEach(b=>{if($(b.dataset.for).type==="text"){$(b.dataset.for).type="password";b.textContent="Show";b.setAttribute("aria-pressed","false");}});
+
+  $("f").onsubmit=async ev=>{ev.preventDefault();if(busy)return;
+    const say=(t,i)=>{$("m").textContent=t;if(i)$(i).focus();};
+    const em=$("em").value.trim(),old=$("pw").value,p=$("n1").value.trim(),pwm=mode==="pw";
+    if(!em)return say("Type your e-mail address.","em");
+    if(!staff(em))return say("Please use your UB address, the one that ends in @"+STAFF+".","em");
+    if(!tries(old).length)return say(pwm?"Type your current password.":"Type your password.","pw");
+    if(pwm){const w=weak(p,em,old.trim());if(w)return say(w,"n1");
+      if(p!==$("n2").value.trim())return say("The two new passwords are not the same.","n2");}
+    busy=true;$("go").disabled=true;hide();say(pwm?"Changing your password.":"Signing you in.");
+    let done=false;
+    try{
+      const list=tries(old);let c=null;
+      for(let i=0;!c;i++){try{c=await A.signInWithEmailAndPassword(auth,em,list[i]);}catch(e){if(!(refused(e)&&i<list.length-1))throw e;}}
+      if(pwm){await A.updatePassword(c.user,p);done=true;
+        /* signed in anew: the library keeps the old, ended session when Google's new token is the same text (same second) */
+        await A.signInWithEmailAndPassword(auth,em,p);}
+      await handOver(pwm);
+    }catch(e){
+      busy=false;$("go").disabled=false;$("f").hidden=false;
+      if(done){$("f").hidden=true;$("stop").hidden=false;$("again").hidden=true;$("here").textContent="Continue";
+        $("here").onclick=()=>leave("/signin?changed");lead("Your password is changed.");return;}
+      say(why(e),refused(e)?"pw":"");if(refused(e))$("pw").select();}};
+
+  const u=who();
+  if(mode==="in"&&u&&staff(u.email)&&u.emailVerified){
+    try{await handOver(false);return;}
+    catch(e){if(/network/.test(String(e&&e.code))){stop("No connection. Check your internet and try again.");return;}}}   /* anything else: that session is over, so ask */
+  form();
+})();
+</script>
+</body>
+</html>
